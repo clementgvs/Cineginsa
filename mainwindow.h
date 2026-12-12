@@ -49,9 +49,11 @@ private:
     void choisirAffiche();
     void choisirFilm();
     void choisirLogo();
+    void choisirSousTitres();
     void definirAffiche(const QString &chemin);
     void definirLogo(const QString &chemin);
     void definirFilm(const QString &chemin);
+    void definirSousTitres(const QString &chemin);
 
     // Regie -> widgets
     void majScene();
@@ -79,5 +81,6 @@ private:
     QString m_cheminAffiche;
     QString m_cheminFilm;
     QString m_cheminLogo;
+    QString m_cheminSousTitres;
     bool m_chargement = false;     // vrai pendant le chargement d'un fichier de séance
 };

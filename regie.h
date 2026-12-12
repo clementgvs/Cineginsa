@@ -1,6 +1,8 @@
 #pragma once
 #include <QElapsedTimer>
+#include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 #include <QTime>
 #include <QTimer>
@@ -9,6 +11,7 @@
 
 class QMediaPlayer;
 class QAudioOutput;
+class QVideoSink;
 
 // Cœur de la régie : état de la séance, scène en cours, timer ET lecteur vidéo.
 // Les Widgets l'appellent, le QML le lit (context property "regie").
@@ -28,6 +31,7 @@ class Regie : public QObject
     Q_PROPERTY(QString compteARebours READ compteARebours NOTIFY compteChanged)
     Q_PROPERTY(double timerProgression READ timerProgression NOTIFY compteChanged)
     Q_PROPERTY(bool timerActif READ timerActif NOTIFY timerChanged)
+    Q_PROPERTY(QString texteSousTitreExterne READ texteSousTitreExterne NOTIFY texteSousTitreExterneChanged)
 
 public:
     explicit Regie(QObject *parent = nullptr);
@@ -62,6 +66,7 @@ public:
 
     // --- film / lecteur ---
     void chargerFilm(const QUrl &url);        // url vide ou fichier absent -> aucun film chargé
+    bool chargerSousTitres(const QUrl &url);  // fichier externe .srt / .vtt
     bool filmCharge() const { return m_filmCharge; }
     qint64 position() const;
     qint64 dureeFilm() const;
@@ -70,6 +75,7 @@ public:
     int pisteAudioActive() const;
     QStringList pistesSousTitres() const;
     int pisteSousTitresActive() const;
+    QString texteSousTitreExterne() const { return m_sousTitresExternesActifs ? m_texteSousTitreExterne : QString(); }
 
     // Appelé par display.qml pour brancher son VideoOutput au lecteur
     Q_INVOKABLE void attacherSortieVideo(QObject *sortie);
@@ -97,6 +103,7 @@ signals:
     void compteChanged();
     void timerChanged();                      // actif / arrêté
     void timerTermine();
+    void texteSousTitreExterneChanged();
 
     void positionChanged(qint64 ms);
     void dureeFilmChanged(qint64 ms);
@@ -105,8 +112,15 @@ signals:
     void erreur(const QString &message);      // à afficher dans la barre d'état
 
 private:
+    struct SousTitreCue {
+        qint64 debutMs = 0;
+        qint64 finMs = 0;
+        QString texte;
+    };
+
     void tick();
     void majTexte();
+    void majSousTitreExterne(qint64 ms);
 
     QString m_scene;   // vide au départ : la 1re scène émet bien le signal
     QString m_titre, m_duree, m_langue, m_message;
@@ -128,4 +142,11 @@ private:
     bool m_filmCharge = false;
     QMediaPlayer *m_player = nullptr;
     QAudioOutput *m_audio = nullptr;
+    QPointer<QVideoSink> m_videoSink;
+
+    // sous-titres externes
+    QList<SousTitreCue> m_sousTitresExternes;
+    QString m_nomSousTitresExternes;
+    bool m_sousTitresExternesActifs = false;
+    QString m_texteSousTitreExterne;
 };

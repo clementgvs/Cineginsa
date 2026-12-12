@@ -46,7 +46,7 @@
 #endif
 
 namespace {
-    const char *kStyle = R"(
+const char *kStyle = R"(
         QWidget { background: #011329; color: #F7DC98; font-size: 14px; }
         QTabWidget::pane { border: 1px solid #0d2b4d; }
         QTabBar::tab { background: #051c38; color: #F7DC98; padding: 8px 18px; border: 1px solid #0d2b4d; }
@@ -290,6 +290,7 @@ void MainWindow::connecterLecteur()
     connect(ui->comboSous, &QComboBox::currentIndexChanged, this, [this](int i) {
         if (i >= 0) m_regie->setPisteSousTitres(i - 1);   // 0 = « Aucun » -> -1
     });
+    connect(ui->btnSousTitres, &QPushButton::clicked, this, &MainWindow::choisirSousTitres);
 
     connect(m_regie, &Regie::pistesChanged, this, &MainWindow::majPistes);
     connect(m_regie, &Regie::positionChanged, this, &MainWindow::majPosition);
@@ -527,8 +528,10 @@ void MainWindow::choisirFilm()
     const QString chemin = QFileDialog::getOpenFileName(
         this, "Choisir le film", m_cheminFilm,
         "Vidéos (*.mkv *.mp4 *.avi *.mov *.m4v);;Tous les fichiers (*)");
-    if (!chemin.isEmpty())
+    if (!chemin.isEmpty()) {
+        definirSousTitres(QString());
         definirFilm(chemin);
+    }
 }
 
 void MainWindow::choisirLogo()
@@ -539,13 +542,25 @@ void MainWindow::choisirLogo()
         definirLogo(chemin);
 }
 
+void MainWindow::choisirSousTitres()
+{
+    const QString dossier = !m_cheminSousTitres.isEmpty()
+    ? QFileInfo(m_cheminSousTitres).absolutePath()
+    : QFileInfo(m_cheminFilm).absolutePath();
+    const QString chemin = QFileDialog::getOpenFileName(
+        this, "Choisir un fichier de sous-titres", dossier,
+        "Sous-titres (*.srt *.vtt);;Tous les fichiers (*)");
+    if (!chemin.isEmpty())
+        definirSousTitres(chemin);
+}
+
 void MainWindow::definirAffiche(const QString &chemin)
 {
     m_cheminAffiche = chemin;
     const bool ok = !chemin.isEmpty() && QFileInfo::exists(chemin);
     ui->labelAffiche->setText(chemin.isEmpty() ? "(aucune)"
                               : ok ? QFileInfo(chemin).fileName()
-                                   : "⚠ introuvable : " + QFileInfo(chemin).fileName());
+                                               : "⚠ introuvable : " + QFileInfo(chemin).fileName());
     m_regie->definirAffiche(ok ? QUrl::fromLocalFile(chemin) : QUrl());
 }
 
@@ -555,7 +570,7 @@ void MainWindow::definirLogo(const QString &chemin)
     const bool ok = !chemin.isEmpty() && QFileInfo::exists(chemin);
     ui->labelLogo->setText(chemin.isEmpty() ? "(aucun)"
                            : ok ? QFileInfo(chemin).fileName()
-                                : "⚠ introuvable : " + QFileInfo(chemin).fileName());
+                                            : "⚠ introuvable : " + QFileInfo(chemin).fileName());
     m_regie->definirLogo(ok ? QUrl::fromLocalFile(chemin) : QUrl());
 }
 
@@ -565,8 +580,23 @@ void MainWindow::definirFilm(const QString &chemin)
     const bool ok = !chemin.isEmpty() && QFileInfo::exists(chemin);
     ui->labelFilm->setText(chemin.isEmpty() ? "(aucun)"
                            : ok ? QFileInfo(chemin).fileName()
-                                : "⚠ introuvable : " + QFileInfo(chemin).fileName());
+                                            : "⚠ introuvable : " + QFileInfo(chemin).fileName());
     m_regie->chargerFilm(ok ? QUrl::fromLocalFile(chemin) : QUrl());
+}
+
+void MainWindow::definirSousTitres(const QString &chemin)
+{
+    m_cheminSousTitres = chemin;
+    if (chemin.isEmpty()) {
+        m_regie->chargerSousTitres(QUrl());
+        return;
+    }
+    if (!QFileInfo::exists(chemin)) {
+        statusBar()->showMessage("⚠ Sous-titres introuvables : " + QFileInfo(chemin).fileName(), 8000);
+        return;
+    }
+    if (m_regie->chargerSousTitres(QUrl::fromLocalFile(chemin)))
+        statusBar()->showMessage("Sous-titres chargés : " + QFileInfo(chemin).fileName(), 5000);
 }
 
 // Regie -> widgets
@@ -632,20 +662,21 @@ QJsonObject MainWindow::seanceEnJson() const
         snacks.append(QJsonObject{{"nom", texte(0)}, {"prix", texte(1)}, {"image", texte(2)}});
     }
     return QJsonObject{
-        {"titre", ui->editTitre->text()},
-        {"duree", ui->editDuree->text()},
-        {"langue", ui->comboLangue->currentText()},
-        {"debut", ui->timeDebut->time().toString("HH:mm")},
-        {"message", ui->editMessage->text()},
-        {"affiche", m_cheminAffiche},
-        {"logo", m_cheminLogo},
-        {"film", m_cheminFilm},
-        {"timerMin", ui->spinMin->value()},
-        {"timerSec", ui->spinSec->value()},
-        {"autoFilm", ui->checkAutoFilm->isChecked()},
-        {"afficherTimer", ui->checkAfficherTimer->isChecked()},
-        {"snacks", snacks},
-    };
+                       {"titre", ui->editTitre->text()},
+                       {"duree", ui->editDuree->text()},
+                       {"langue", ui->comboLangue->currentText()},
+                       {"debut", ui->timeDebut->time().toString("HH:mm")},
+                       {"message", ui->editMessage->text()},
+                       {"affiche", m_cheminAffiche},
+                       {"logo", m_cheminLogo},
+                       {"film", m_cheminFilm},
+                       {"sousTitres", m_cheminSousTitres},
+                       {"timerMin", ui->spinMin->value()},
+                       {"timerSec", ui->spinSec->value()},
+                       {"autoFilm", ui->checkAutoFilm->isChecked()},
+                       {"afficherTimer", ui->checkAfficherTimer->isChecked()},
+                       {"snacks", snacks},
+                       };
 }
 
 void MainWindow::appliquerJson(const QJsonObject &o)
@@ -684,6 +715,7 @@ void MainWindow::appliquerJson(const QJsonObject &o)
     definirAffiche(o.value("affiche").toString());
     definirLogo(o.value("logo").toString());
     definirFilm(o.value("film").toString());
+    definirSousTitres(o.value("sousTitres").toString());
 
     appliquerSeance();
     appliquerSnacks();

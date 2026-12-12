@@ -550,7 +550,18 @@
            </widget>
           </item>
           <item row="2" column="1">
-           <widget class="QComboBox" name="comboSous"/>
+           <layout class="QHBoxLayout" name="ligneSousTitres" stretch="1,0">
+            <item>
+             <widget class="QComboBox" name="comboSous"/>
+            </item>
+            <item>
+             <widget class="QPushButton" name="btnSousTitres">
+              <property name="text">
+               <string>Fichier (.srt/.vtt)…</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
           </item>
          </layout>
         </item>

@@ -327,21 +327,28 @@ Rectangle {
         }
     }
 
-    /*
-    // sous-titres : le VideoOutput ne dessine pas le texte tout seul
-    Text {
+    // sous-titres externes (.srt / .vtt) — les pistes intégrées sont rendues par VideoOutput
+    Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 80 * root.u
-        width: 1600 * root.u
+        width: Math.min(1600 * root.u, sousTitreTexte.implicitWidth + 48 * root.u)
+        height: sousTitreTexte.implicitHeight + 24 * root.u
+        radius: 8 * root.u
+        color: "#88000000" // fond noir à 80 % d'opacité (mettre "#000000" pour un noir opaque)
         opacity: regie.scene === "film" ? 1 : 0
-        text: video.videoSink ? video.videoSink.subtitleText : ""
-        color: "white"
-        style: Text.Outline
-        styleColor: "black"
-        font.pixelSize: 48 * root.u
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
+        visible: opacity > 0 && regie.texteSousTitreExterne.length > 0
+
+        Text {
+            id: sousTitreTexte
+            anchors.centerIn: parent
+            width: Math.min(1552 * root.u, implicitWidth)
+            text: regie.texteSousTitreExterne
+            textFormat: Text.StyledText
+            color: "white"
+            font.pixelSize: 48 * root.u
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+        }
     }
-    */
 }
