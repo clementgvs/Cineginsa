@@ -38,6 +38,7 @@ private:
     // affichage projecteur
     void remplirEcrans();
     void placerAffichage();
+    void setKeepScreenOn(bool enable);
 
     // widgets -> Regie
     void appliquerSeance();

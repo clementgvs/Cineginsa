@@ -9,74 +9,105 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-
+  # --- 1. DEBIAN / UBUNTU (.deb) ---
+  build-debian-ubuntu:
+    name: Build Debian / Ubuntu (.deb)
+    runs-on: ubuntu-latest
     steps:
       - name: Récupérer le code source
         uses: actions/checkout@v4
 
-      - name: Installer les dépendances système (Linux)
-        if: runner.os == 'Linux'
+      - name: Installer Qt 6 et les outils Debian/Ubuntu
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libva-dev
+          sudo apt-get install -y build-essential cmake ninja-build file dpkg-dev \
+            qt6-base-dev qt6-declarative-dev qt6-multimedia-dev \
+            qml6-module-qtquick qml6-module-qtquick-controls \
+            qml6-module-qtquick-layouts qml6-module-qtquick-window \
+            qml6-module-qtmultimedia libgl1-mesa-dev
 
-      - name: Configurer le compilateur MSVC (Windows)
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Installer Qt 6 et Ninja
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ runner.os == 'Windows' && '6.8.3' || '6.*' }}
-          arch: ${{ runner.os == 'Windows' && 'win64_msvc2022_64' || '' }}
-          modules: 'qtmultimedia qtshadertools'
-          tools: ${{ runner.os != 'Windows' && 'tools_ninja' || '' }}
-
-      - name: Configurer CMake (Release)
-        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-
-      - name: Compiler le projet
-        run: cmake --build build --parallel
-
-      # --- EMPAQUETAGE LINUX (AppImage) ---
-      - name: Créer l'AppImage (Linux)
-        if: runner.os == 'Linux'
+      - name: Configurer et compiler (Release)
         run: |
-          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
-          cp build/Cineginsa AppDir/usr/bin/
-          cat << 'DESKTOP' > AppDir/usr/share/applications/Cineginsa.desktop
-          [Desktop Entry]
-          Type=Application
-          Name=Cineginsa
-          Exec=Cineginsa
-          Icon=cineginsa
-          Categories=AudioVideo;Utility;
-          DESKTOP
-          python3 -c "import zlib, struct; w=h=256; raw=b''.join(b'\x00'+b'\x00\x00\x00'*w for _ in range(h)); png=b'\x89PNG\r\n\x1a\n'+b''.join(struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff) for t,d in [(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0)),(b'IDAT',zlib.compress(raw)),(b'IEND',b'')]); open('AppDir/usr/share/icons/hicolor/256x256/apps/cineginsa.png','wb').write(png)"
-          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
-          chmod +x linuxdeploy*.AppImage
-          export QMAKE=$(which qmake)
-          export QML_SOURCES_PATHS=.
-          APPIMAGE_EXTRACT_AND_RUN=1 ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
 
-      - name: Uploader l'AppImage Linux
-        if: runner.os == 'Linux'
+      - name: Générer le paquet .deb
+        run: |
+          cd build
+          cpack -G DEB
+          mv *.deb ../Cineginsa-Debian-Ubuntu.deb
+
+      - name: Uploader le paquet .deb
         uses: actions/upload-artifact@v4
         with:
-          name: Cineginsa-Linux-AppImage
-          path: Cineginsa*.AppImage
+          name: Cineginsa-Debian-Ubuntu
+          path: Cineginsa-Debian-Ubuntu.deb
 
-      # --- EMPAQUETAGE WINDOWS (Archive ZIP autonome) ---
-      - name: Rassembler les DLL Qt et compresser (Windows)
-        if: runner.os == 'Windows'
+  # --- 2. FEDORA (.rpm) ---
+  build-fedora:
+    name: Build Fedora (.rpm)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Installer Qt 6 et les outils RPM
+        run: |
+          dnf install -y gcc-c++ cmake ninja-build rpm-build \
+            qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtmultimedia-devel \
+            mesa-libGL-devel
+
+      - name: Configurer et compiler (Release)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
+
+      - name: Générer le paquet .rpm
+        run: |
+          cd build
+          cpack -G RPM
+          mv *.rpm ../Cineginsa-Fedora.rpm
+
+      - name: Uploader le paquet .rpm
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cineginsa-Fedora
+          path: Cineginsa-Fedora.rpm
+
+  # --- 3. WINDOWS (.zip) ---
+  build-windows:
+    name: Build Windows (.zip)
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Configurer le compilateur MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Installer Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtmultimedia qtshadertools'
+
+      - name: Générer l'icône Windows (.ico)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build
+          python -m pip install --quiet pillow
+          python -c "from PIL import Image; Image.open('assets/logo.png').save('build/logo.ico', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+          Set-Content -Path build\app.rc -Value 'IDI_ICON1 ICON "logo.ico"'
+
+      - name: Configurer et compiler (Release)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Rassembler les DLL Qt et compresser
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path deploy
@@ -85,38 +116,63 @@ jobs:
           Compress-Archive -Path deploy\* -DestinationPath Cineginsa-Windows.zip
 
       - name: Uploader le paquet Windows
-        if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
           name: Cineginsa-Windows
           path: Cineginsa-Windows.zip
 
-      # --- EMPAQUETAGE MACOS (.dmg) ---
-      - name: Créer l'image disque .dmg (macOS)
-        if: runner.os == 'macOS'
+  # --- 4. MACOS (.dmg) ---
+  build-macos:
+    name: Build macOS (.dmg)
+    runs-on: macos-latest
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Installer Qt 6 et Ninja
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.*'
+          modules: 'qtmultimedia qtshadertools'
+          tools: 'tools_ninja'
+
+      - name: Générer l'icône macOS (.icns)
+        run: |
+          mkdir -p build Cineginsa.iconset
+          for size in 16 32 128 256 512; do
+            sips -z $size $size assets/logo.png --out Cineginsa.iconset/icon_${size}x${size}.png
+            double=$((size * 2))
+            sips -z $double $double assets/logo.png --out Cineginsa.iconset/icon_${size}x${size}@2x.png
+          done
+          iconutil -c icns Cineginsa.iconset -o build/logo.icns
+
+      - name: Configurer et compiler (Release)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Créer l'image disque .dmg
         run: |
           macdeployqt build/Cineginsa.app -qmldir=.
           codesign --deep --force --sign - build/Cineginsa.app
           hdiutil create -volname "Cineginsa" -srcfolder build/Cineginsa.app -ov -format UDZO Cineginsa-macOS.dmg
 
       - name: Uploader le .dmg macOS
-        if: runner.os == 'macOS'
         uses: actions/upload-artifact@v4
         with:
           name: Cineginsa-macOS
           path: Cineginsa-macOS.dmg
 
-  # --- PUBLICATION AUTOMATIQUE DANS GITHUB RELEASES ---
+  # --- PUBLICATION DANS GITHUB RELEASES ---
   release:
     name: Publier la Release GitHub
-    needs: build
+    needs: [build-debian-ubuntu, build-fedora, build-windows, build-macos]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     permissions:
       contents: write
-
     steps:
-      - name: Récupérer les 3 builds générés
+      - name: Récupérer les 4 builds générés
         uses: actions/download-artifact@v4
         with:
           path: artifacts

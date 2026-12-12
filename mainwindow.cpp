@@ -27,6 +27,23 @@
 #include <QTableWidgetItem>
 #include <QUrl>
 #include <QWindow>
+#include <QtGlobal>
+
+#if defined(Q_OS_WIN)
+
+#include <windows.h>
+
+#elif defined(Q_OS_MACOS)
+
+#include <IOKit/pwr_mgt/IOPMLib.h>
+
+#elif defined(Q_OS_LINUX)
+
+#include <QCoreApplication>
+#include <QDBusInterface>
+#include <QDBusReply>
+
+#endif
 
 namespace {
     const char *kStyle = R"(
@@ -79,6 +96,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_regie->setVolume(ui->sliderVolume->value());
 
     placerAffichage();
+    setKeepScreenOn(true);
     m_regie->setScene("attente");
     majScene();
 }
@@ -98,6 +116,7 @@ void MainWindow::closeEvent(QCloseEvent *event)
     if (f.open(QIODevice::WriteOnly))
         f.write(QJsonDocument(seanceEnJson()).toJson());
 
+    setKeepScreenOn(false);
     if (m_affichage)
         m_affichage->close();
     event->accept();
@@ -349,6 +368,71 @@ void MainWindow::placerAffichage()
         m_affichage->setCursor(Qt::BlankCursor);
         m_affichage->showFullScreen();
     }
+}
+
+void MainWindow::setKeepScreenOn(bool enable)
+{
+#if defined(Q_OS_WIN)
+    if (enable) {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+    } else {
+        SetThreadExecutionState(ES_CONTINUOUS);
+    }
+
+#elif defined(Q_OS_MACOS)
+    static IOPMAssertionID s_assertionID = 0;
+    static bool s_active = false;
+
+    if (enable && !s_active) {
+        IOReturn result = IOPMAssertionCreateWithName(
+            kIOPMAssertionTypeNoDisplaySleep,
+            kIOPMAssertionLevelOn,
+            CFSTR("Keep screen on"),
+            &s_assertionID
+            );
+        if (result == kIOReturnSuccess) {
+            s_active = true;
+        }
+    } else if (!enable && s_active) {
+        IOPMAssertionRelease(s_assertionID);
+        s_assertionID = 0;
+        s_active = false;
+    }
+
+#elif defined(Q_OS_LINUX)
+    static uint s_cookie = 0;
+
+    QDBusInterface iface(
+        QStringLiteral("org.freedesktop.ScreenSaver"),
+        QStringLiteral("/org/freedesktop/ScreenSaver"),
+        QStringLiteral("org.freedesktop.ScreenSaver"),
+        QDBusConnection::sessionBus()
+        );
+
+    if (!iface.isValid()) {
+        return;
+    }
+
+    if (enable && s_cookie == 0) {
+        QString appName = QCoreApplication::applicationName();
+        if (appName.isEmpty()) {
+            appName = QStringLiteral("QtDesktopApp");
+        }
+        QDBusReply<uint> reply = iface.call(
+            QStringLiteral("Inhibit"),
+            appName,
+            QStringLiteral("Keep screen on")
+            );
+        if (reply.isValid()) {
+            s_cookie = reply.value();
+        }
+    } else if (!enable && s_cookie != 0) {
+        iface.call(QStringLiteral("UnInhibit"), s_cookie);
+        s_cookie = 0;
+    }
+#else
+    Q_UNUSED(enable);
+#endif
 }
 
 // widgets -> Regie
