@@ -20,16 +20,40 @@ jobs:
       - name: Installer Qt 6 et les outils Debian/Ubuntu
         run: |
           sudo apt-get update
+<<<<<<< HEAD
           sudo apt-get install -y build-essential cmake ninja-build file dpkg-dev \
             qt6-base-dev qt6-declarative-dev qt6-multimedia-dev \
             qml6-module-qtquick qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts qml6-module-qtquick-window \
             qml6-module-qtmultimedia libgl1-mesa-dev
+=======
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libva-dev imagemagick
+>>>>>>> ec4d30776a9cbdfb63d7917f3bdb9ab60549f418
 
       - name: Configurer et compiler (Release)
         run: |
+<<<<<<< HEAD
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel
+=======
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp build/Cineginsa AppDir/usr/bin/
+          cat << 'DESKTOP' > AppDir/usr/share/applications/Cineginsa.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=Cineginsa
+          Exec=Cineginsa
+          Icon=cineginsa
+          Categories=AudioVideo;Utility;
+          DESKTOP
+          convert assets/logo.png -resize 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/cineginsa.png
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          export QMAKE=$(which qmake)
+          export QML_SOURCES_PATHS=.
+          APPIMAGE_EXTRACT_AND_RUN=1 ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage
+>>>>>>> ec4d30776a9cbdfb63d7917f3bdb9ab60549f418
 
       - name: Générer le paquet .deb
         run: |
@@ -112,6 +136,10 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path deploy
           Copy-Item build\Cineginsa.exe deploy\
+          magick assets\logo.png -define icon:auto-resize=256,128,64,48,32,16 deploy\cineginsa.ico
+          Invoke-WebRequest -Uri "https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe" -OutFile "rcedit.exe"
+          .\rcedit.exe deploy\Cineginsa.exe --set-icon deploy\cineginsa.ico
+          Remove-Item deploy\cineginsa.ico
           windeployqt --release --qmldir . deploy\Cineginsa.exe
           Compress-Archive -Path deploy\* -DestinationPath Cineginsa-Windows.zip
 
@@ -153,6 +181,15 @@ jobs:
 
       - name: Créer l'image disque .dmg
         run: |
+          mkdir -p Cineginsa.iconset build/Cineginsa.app/Contents/Resources
+          for size in 16 32 64 128 256 512; do
+            sips -z $size $size assets/logo.png --out Cineginsa.iconset/icon_${size}x${size}.png
+            double=$((size * 2))
+            sips -z $double $double assets/logo.png --out Cineginsa.iconset/icon_${size}x${size}@2x.png
+          done
+          iconutil -c icns Cineginsa.iconset -o build/Cineginsa.app/Contents/Resources/cineginsa.icns
+          /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string cineginsa.icns" build/Cineginsa.app/Contents/Info.plist || \
+          /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile cineginsa.icns" build/Cineginsa.app/Contents/Info.plist
           macdeployqt build/Cineginsa.app -qmldir=.
           codesign --deep --force --sign - build/Cineginsa.app
           hdiutil create -volname "Cineginsa" -srcfolder build/Cineginsa.app -ov -format UDZO Cineginsa-macOS.dmg
